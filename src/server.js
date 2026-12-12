@@ -6,7 +6,7 @@ import dilettant from "./dilettant/app.js";
 const _PRODUCTION = (process.env.ENVIRONMENT ?? "").trim() === "production";
 const _PORT = process.env.PORT || "3000";
 
-const apps = {};
+const apps = Object.create(null);
 if (_PRODUCTION) {
   apps["dagsord.no"] = ord;
   apps["www.dagsord.no"] = ord;
@@ -27,8 +27,7 @@ if (_PRODUCTION) {
 Bun.serve({
   port: _PORT,
   async fetch(request) {
-    let hostname = request.headers.get("host") || "";
-    hostname = hostname.split(":")[0];
+    let hostname = (request.headers.get("host") || "").split(":")[0].toLowerCase();
 
     if (hostname === "snublejus.no" || hostname.endsWith(".snublejus.no")) {
       const url = new URL(request.url);
@@ -39,11 +38,16 @@ Bun.serve({
       });
     }
 
-    const app = apps[hostname];
+    const app = Object.hasOwn(apps, hostname) ? apps[hostname] : undefined;
     if (!app) return new Response("No vhost match", { status: 404 });
 
     const response = await app(request);
     if (!response.headers.has("X-Content-Type-Options")) response.headers.set("X-Content-Type-Options", "nosniff");
+    if (!response.headers.has("X-Frame-Options")) response.headers.set("X-Frame-Options", "DENY");
+    if (!response.headers.has("Referrer-Policy")) response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (_PRODUCTION && !response.headers.has("Strict-Transport-Security")) {
+      response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
     return response;
   },
 });
